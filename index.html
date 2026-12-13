@@ -1,0 +1,38 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Southern Ontario from the air, 1954</title>
+<link rel="stylesheet" href="leaflet/leaflet.css">
+<style>
+html,body{margin:0;height:100%;background:#1b1b1b;font:15px/1.4 system-ui,sans-serif}
+#map{position:absolute;inset:0;background:#1b1b1b}
+.box{background:#fffe;color:#111;padding:8px 10px;border-radius:4px;max-width:260px}
+.box h1{font-size:16px;margin:0 0 4px}.box p{margin:4px 0}
+.box label{display:flex;gap:6px;align-items:center;margin-top:6px}
+#warn{display:none;color:#b00020;font-weight:600}
+.leaflet-tile{image-rendering:auto}
+</style></head><body>
+<div id="map"></div>
+<script src="leaflet/leaflet.js"></script>
+<script>
+{
+const bounds=L.latLngBounds([41.64,-83.15],[45.46,-78.92]);
+const map=L.map('map',{minZoom:7,maxZoom:18,maxBounds:bounds.pad(0.3),zoomSnap:0.5}).fitBounds(bounds);
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,opacity:0.5,
+  attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'});
+const air=L.tileLayer('tiles/{z}/{x}/{y}.avif',{minZoom:7,maxNativeZoom:15,maxZoom:18,bounds,
+  attribution:'1954 air photos: Hunting Survey Corp., via University of Toronto Map &amp; Data Library'}).addTo(map);
+const ctl=L.control({position:'topright'});
+ctl.onAdd=()=>{const d=L.DomUtil.create('div','box');d.innerHTML=
+ '<h1>Southern Ontario, 1954</h1><p>Air photo mosaic, balanced for brightness.</p>'+
+ '<label><input type="checkbox" id="ov"> Modern map underneath</label>'+
+ '<label>Photo opacity <input type="range" id="op" min="0" max="100" value="100"></label>'+
+ '<p id="warn">This browser can\'t show the greyscale AVIF tiles. Try a current Chrome, Firefox or Safari.</p>';
+ L.DomEvent.disableClickPropagation(d);return d};
+ctl.addTo(map);
+document.getElementById('ov').addEventListener('change',e=>{e.target.checked?osm.addTo(map).bringToBack():map.removeLayer(osm)});
+document.getElementById('op').addEventListener('input',e=>air.setOpacity(e.target.value/100));
+let ok=0,bad=0;air.on('tileload',()=>ok++);air.on('tileerror',()=>bad++);
+air.on('load',()=>{if(!ok&&bad)document.getElementById('warn').style.display='block'});
+}
+</script>
+</body></html>
