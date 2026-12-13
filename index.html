@@ -10,6 +10,11 @@ html,body{margin:0;height:100%;background:#1b1b1b;font:15px/1.4 system-ui,sans-s
 .box label{display:flex;gap:6px;align-items:center;margin-top:6px}
 #warn{display:none;color:#b00020;font-weight:600}
 .leaflet-tile{image-rendering:auto}
+.pm-edit .box{max-width:280px}
+#ed select,#ed input,#ed textarea{width:100%;font:inherit;font-size:16px;margin-top:2px;box-sizing:border-box}
+#ed button{font:inherit;min-height:36px;margin:6px 4px 0 0;padding:0 10px;cursor:pointer}
+#ed .row{margin-top:6px}#ed small{color:#555}
+.pf label{display:block;margin-top:4px;font-size:13px}.pf input,.pf select,.pf textarea{width:100%;font-size:14px;box-sizing:border-box}
 </style></head><body>
 <div id="map"></div>
 <script src="leaflet/leaflet.js"></script>
@@ -33,6 +38,81 @@ document.getElementById('ov').addEventListener('change',e=>{e.target.checked?osm
 document.getElementById('op').addEventListener('input',e=>air.setOpacity(e.target.value/100));
 let ok=0,bad=0;air.on('tileload',()=>ok++);air.on('tileerror',()=>bad++);
 air.on('load',()=>{if(!ok&&bad)document.getElementById('warn').style.display='block'});
+
+// ---------- drawing mode: open the page with #edit at the end of the address ----------
+const CATS=['Urban edge','Reservoir','Rail line','Highway','Interchange','Coastline','Quarry','Landform','Other'];
+const PERIODS=['1954 (in photo)','Modern','Other'];
+const COL={'1954 (in photo)':'#ff8c00','Modern':'#00c8ff','Other':'#e040fb'};
+const KEY='drawings1954';
+let drawn=null;
+function styleFor(p){const c=COL[p.period]||'#e040fb';return{color:c,weight:3,fillOpacity:0.15,dashArray:p.period==='Modern'?'6 4':null}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(toGeoJSON()))}catch(e){};count()}
+function count(){const n=document.getElementById('edn');if(n)n.textContent=drawn.getLayers().length+' item(s) drawn'}
+function toGeoJSON(){
+  const fc={type:'FeatureCollection',features:[]};
+  drawn.eachLayer(l=>{const f=l.toGeoJSON();f.properties=Object.assign({},l.props);fc.features.push(f)});
+  return fc}
+function esc(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
+function opts(list,v){return list.map(o=>`<option${o===v?' selected':''}>${esc(o)}</option>`).join('')}
+function bindForm(l){
+  l.bindPopup(()=>{const p=l.props,d=L.DomUtil.create('div','pf');
+    d.innerHTML=`<label>Label<input data-k="label" value="${esc(p.label)}"></label>
+     <label>Category<select data-k="category">${opts(CATS,p.category)}</select></label>
+     <label>Shows<select data-k="period">${opts(PERIODS,p.period)}</select></label>
+     <label>Year (if known)<input data-k="year" inputmode="numeric" value="${esc(p.year)}"></label>
+     <label>Note<textarea data-k="note" rows="2">${esc(p.note)}</textarea></label>`;
+    d.addEventListener('input',e=>{const k=e.target.dataset.k;if(!k)return;p[k]=e.target.value;
+      if(k==='period'&&l.setStyle)l.setStyle(styleFor(p));save()});
+    return d},{minWidth:220});
+}
+function addLayer(l,props){
+  l.props=Object.assign({label:'',category:'Other',period:'Other',year:'',note:''},props||{});
+  if(l.setStyle)l.setStyle(styleFor(l.props));
+  bindForm(l);drawn.addLayer(l);
+  l.on('pm:edit pm:dragend',save);
+}
+function loadFC(fc){L.geoJSON(fc,{pointToLayer:(f,ll)=>L.marker(ll),onEachFeature:(f,l)=>addLayer(l,f.properties)});save()}
+function startEdit(){
+  if(drawn)return;
+  const css=document.createElement('link');css.rel='stylesheet';css.href='draw/leaflet-geoman.css';document.head.appendChild(css);
+  const sc=document.createElement('script');sc.src='draw/leaflet-geoman.min.js';document.body.appendChild(sc);
+  sc.onload=()=>{
+    document.body.classList.add('pm-edit');
+    if(!map.pm)map.pm=new L.PM.Map(map);  // the map existed before the drawing library loaded
+    drawn=L.featureGroup().addTo(map);
+    map.pm.setGlobalOptions({layerGroup:drawn});
+    map.pm.addControls({position:'topleft',drawCircle:false,drawCircleMarker:false,drawText:false,cutPolygon:false,rotateMode:false});
+    const ed=L.control({position:'bottomleft'});
+    ed.onAdd=()=>{const d=L.DomUtil.create('div','box');d.id='ed';d.innerHTML=
+      '<b>Drawing</b><div class="row">New shapes get:</div>'+
+      '<select id="edc">'+opts(CATS,'Urban edge')+'</select>'+
+      '<select id="edp">'+opts(PERIODS,'1954 (in photo)')+'</select>'+
+      '<input id="edl" placeholder="Label (optional)">'+
+      '<div class="row"><button id="edx">Save GeoJSON</button><button id="edi">Open GeoJSON</button><button id="edd">Clear all</button></div>'+
+      '<input id="edf" type="file" accept=".geojson,.json,application/geo+json" hidden>'+
+      '<div class="row"><small id="edn"></small><br><small>Tap a shape to change its details. Saved in this browser until you clear it.</small></div>';
+      L.DomEvent.disableClickPropagation(d);L.DomEvent.disableScrollPropagation(d);return d};
+    ed.addTo(map);
+    map.on('pm:create',e=>{drawn.removeLayer(e.layer);
+      addLayer(e.layer,{category:edc.value,period:edp.value,label:edl.value});save()});
+    map.on('pm:remove',e=>{drawn.removeLayer(e.layer);save()});
+    const edc=document.getElementById('edc'),edp=document.getElementById('edp'),edl=document.getElementById('edl');
+    document.getElementById('edx').onclick=()=>{
+      const blob=new Blob([JSON.stringify(toGeoJSON(),null,1)],{type:'application/geo+json'});
+      const a=document.createElement('a');a.href=URL.createObjectURL(blob);
+      a.download='drawings_'+new Date().toLocaleDateString('en-CA')+'.geojson';document.body.appendChild(a);a.click();a.remove()};
+    const fi=document.getElementById('edf');
+    document.getElementById('edi').onclick=()=>fi.click();
+    fi.onchange=async()=>{for(const f of fi.files){try{loadFC(JSON.parse(await f.text()))}catch(e){}}fi.value=''};
+    document.getElementById('edd').onclick=()=>{const b=document.getElementById('edd');
+      if(b.dataset.sure){drawn.clearLayers();save();b.textContent='Clear all';delete b.dataset.sure}
+      else{b.dataset.sure=1;b.textContent='Tap again to clear';setTimeout(()=>{b.textContent='Clear all';delete b.dataset.sure},3000)}};
+    try{const s=localStorage.getItem(KEY);if(s)loadFC(JSON.parse(s))}catch(e){}
+    count();
+  };
+}
+if(location.hash==='#edit')startEdit();
+addEventListener('hashchange',()=>{if(location.hash==='#edit')startEdit()});
 }
 </script>
 </body></html>

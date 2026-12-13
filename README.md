@@ -4,6 +4,11 @@ A web map of the 1954 southern Ontario air photo mosaic (the western part, about
 
 - `index.html`: a Leaflet viewer. Open it from any static web host; it won't work from `file://` because the tiles are loaded by URL.
 - `leaflet/`: Leaflet 1.9.4 (BSD-2-Clause), bundled so the page doesn't depend on a CDN.
+- `draw/`: Leaflet-Geoman 2.17.0 (MIT), loaded only in drawing mode.
+
+## Drawing mode
+
+Add `#edit` to the end of the address to get drawing tools: points, lines, polygons and rectangles, plus edit, move and delete. Each shape has a label, category, period (1954 or modern), year and note. Click a shape to change them. Drawings are kept in that browser until cleared; **Save GeoJSON** downloads them and **Open GeoJSON** loads a saved file back in. Normal visitors without `#edit` don't see any of this.
 - `tiles/{z}/{x}/{y}.avif`: standard XYZ (Web Mercator) tiles, zooms 7–15. Zoom 15 is about 3.4 m per pixel. The viewer over-zooms to 18.
 
 ## Putting it on GitHub Pages
